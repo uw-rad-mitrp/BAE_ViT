@@ -1,0 +1,278 @@
+// UI thread: file selection, controls and display. All image work happens in js/worker.js.
+
+const $ = (id) => document.getElementById(id);
+const el = {
+  file: $("file"), dropzone: $("dropzone"), fileRow: $("file-row"), fileInfo: $("file-info"), remove: $("remove"),
+  sexField: $("sex-field"), sexHint: $("sex-hint"), voiField: $("voi-field"), voi: $("voi"), invert: $("invert"),
+  canvas: $("preview"), caption: $("preview-caption"),
+  result: $("result"), value: $("result-value"), detail: $("result-detail"),
+  statusBox: document.querySelector(".status"), status: $("status"), progress: $("progress"),
+  statusDetail: $("status-detail"), loadModel: $("load-model"), unsupported: $("unsupported"),
+};
+const sexInputs = [...document.querySelectorAll('input[name="sex"]')];
+const SEX_HINT = el.sexHint.textContent;
+const CAPTION = el.caption.textContent;
+const RELOAD_FLAG = "baevit-isolation-reload";
+
+// Trusted Types: the only script URLs this page ever creates are its own worker and service worker.
+const policy = window.trustedTypes?.createPolicy("baevit", {
+  createScriptURL: (value) => {
+    const url = new URL(value, document.baseURI);
+    if (url.origin !== location.origin) throw new TypeError(`Blocked script URL: ${url.href}`);
+    return url.href;
+  },
+});
+const scriptURL = (relative) => {
+  const url = new URL(relative, import.meta.url).href;
+  return policy ? policy.createScriptURL(url) : url;
+};
+
+const state = { ready: false, fileId: 0, fileName: "", opened: false, seq: 0, shown: 0 };
+let worker = null;
+
+const selectedSex = () => sexInputs.find((i) => i.checked)?.value ?? null;
+
+function formatAge(months) {
+  const m = Math.max(0, months);
+  let years = Math.floor(m / 12);
+  let rem = Math.round(m - years * 12);
+  if (rem === 12) { years += 1; rem = 0; }
+  return { main: `${years} y ${rem} mo`, months: `${m.toFixed(1)} months` };
+}
+
+function setResult(value, detail, cls = "") {
+  el.result.className = `result ${cls}`.trim();
+  el.result.setAttribute("aria-busy", String(cls === "busy"));
+  if (value !== null) el.value.textContent = value;
+  el.detail.textContent = detail;
+  if (value !== null) delete el.result.dataset.months;
+}
+
+function requestRun() {
+  if (!state.opened) return;
+  const sex = selectedSex();
+  el.sexField.classList.toggle("missing", sex === null);
+  const seq = ++state.seq;
+  worker.postMessage({
+    type: "run", id: state.fileId, seq,
+    male: sex === null || !state.ready ? null : sex === "male",
+    voiIndex: Math.max(0, el.voi.selectedIndex), invert: el.invert.checked,
+  });
+  if (sex === null) setResult("–", "Select sex to get an estimate.");
+  else if (!state.ready) setResult("–", "Waiting for the model to finish loading…", "busy");
+  else setResult(null, "Estimating…", "busy");
+}
+
+function resetInputs() {
+  for (const input of sexInputs) input.checked = false; // never carry sex over from the previous image
+  el.sexHint.textContent = SEX_HINT;
+  el.sexField.classList.remove("missing");
+  el.voi.replaceChildren();
+  el.voiField.hidden = true;
+  el.invert.checked = false;
+}
+
+function clearPreview() {
+  el.canvas.width = 512;
+  el.canvas.height = 512;
+  el.canvas.setAttribute("aria-label", "No image loaded yet");
+  el.caption.textContent = CAPTION;
+}
+
+function openFile(file) {
+  if (!file || !worker) return;
+  state.fileId += 1;
+  state.opened = false;
+  state.fileName = file.name || "Pasted image";
+  resetInputs();
+  el.fileRow.hidden = false;
+  el.fileInfo.textContent = `${state.fileName}: reading…`;
+  setResult("–", "Reading image…", "busy");
+  worker.postMessage({ type: "open", id: state.fileId, file });
+}
+
+function removeFile() {
+  state.fileId += 1;
+  state.opened = false;
+  worker?.postMessage({ type: "close" });
+  el.file.value = "";
+  el.fileRow.hidden = true;
+  resetInputs();
+  clearPreview();
+  setResult("–", "Choose a radiograph and select sex.");
+  el.file.focus();
+}
+
+/** Draw the whole resized radiograph, dim what the model ignores, and outline the model's crop. */
+function drawPreview({ width, height, pixels }, box) {
+  el.canvas.width = width;
+  el.canvas.height = height;
+  const ctx = el.canvas.getContext("2d");
+  const img = ctx.createImageData(width, height);
+  const out = new Uint32Array(img.data.buffer);
+  for (let i = 0; i < pixels.length; i++) out[i] = 0xff000000 | (pixels[i] * 0x010101);
+  ctx.putImageData(img, 0, 0);
+  ctx.fillStyle = "rgb(0 0 0 / 0.6)";
+  ctx.fillRect(0, 0, width, box.top);
+  ctx.fillRect(0, box.top + box.size, width, height - box.top - box.size);
+  ctx.fillRect(0, box.top, box.left, box.size);
+  ctx.fillRect(box.left + box.size, box.top, width - box.left - box.size, box.size);
+  ctx.strokeStyle = "#6cb4ff";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(box.left + 1.5, box.top + 1.5, box.size - 3, box.size - 3);
+  const cut = width > height ? "left and right edges" : height > width ? "top and bottom" : null;
+  el.canvas.setAttribute("aria-label", `Radiograph preview with the square region used by the model outlined${cut ? `; the ${cut} are outside it` : ""}`);
+  el.caption.textContent = cut
+    ? `The model sees only the outlined square. The dimmed ${cut} of the radiograph are ignored.`
+    : "The model sees the outlined square.";
+}
+
+function onWorkerMessage({ data }) {
+  switch (data.type) {
+    case "status":
+      el.status.textContent = data.progress === null ? data.text : `${data.text} ${Math.round(data.progress * 100)}%`;
+      if (data.progress !== null) el.progress.value = data.progress; else el.progress.removeAttribute("value");
+      break;
+    case "ready": {
+      state.ready = true;
+      el.progress.hidden = true;
+      const b = data.backend;
+      const how = b.name === "webgpu" ? "WebGPU" : `WebAssembly, ${b.threads} thread${b.threads === 1 ? "" : "s"}`;
+      el.status.textContent = `Model ready (${how}).`;
+      el.statusDetail.textContent =
+        `${(data.modelBytes / 1e6).toFixed(0)} MB model ${data.fromCache ? "loaded from this browser's storage" : "downloaded and stored in this browser"} ` +
+        `in ${(data.loadMs / 1000).toFixed(1)} s. Start-up check against the PyTorch reference passed (difference ${b.selfTestError.toFixed(4)} months).` +
+        (data.notes.length ? ` Fallback used: ${data.notes.join("; ")}.` : "");
+      document.documentElement.dataset.ready = b.name;
+      if (state.opened) requestRun();
+      break;
+    }
+    case "opened": {
+      if (data.id !== state.fileId) return;
+      state.opened = true;
+      const kind = data.kind === "dicom" ? "DICOM" : "image";
+      const extra = data.kind === "dicom" ? [data.info.modality, data.info.bodyPart].filter(Boolean).join(", ") : "";
+      el.fileInfo.textContent = `${state.fileName}: ${kind}, ${data.width} × ${data.height}${extra ? `, ${extra}` : ""}`;
+      el.voi.replaceChildren(...data.voi.map((label) => new Option(label)));
+      el.voiField.hidden = data.voi.length < 2;
+      if (data.info.patientSex) {
+        sexInputs.find((i) => i.value === (data.info.patientSex === "M" ? "male" : "female")).checked = true;
+        el.sexHint.textContent = `Set from the DICOM header (Patient's Sex: ${data.info.patientSex}). Change it if that is wrong.`;
+      }
+      requestRun();
+      break;
+    }
+    case "result": {
+      if (data.id !== state.fileId || data.seq < state.shown) return;
+      state.shown = data.seq;
+      drawPreview(data.preview, data.cropBox);
+      if (data.seq !== state.seq || data.months === null) return; // superseded, or preview only
+      const age = formatAge(data.months);
+      setResult(age.main, `${age.months}, ${data.male ? "male" : "female"}. Computed on this device in ${(data.ms / 1000).toFixed(2)} s.`);
+      el.result.dataset.months = String(data.months);
+      break;
+    }
+    case "error":
+      if (data.stage === "init") {
+        el.statusBox.classList.add("error");
+        el.progress.hidden = true;
+        el.status.textContent = data.message;
+        document.documentElement.dataset.ready = "error";
+      } else if (data.id === state.fileId) {
+        if (data.stage === "open") { state.opened = false; el.fileInfo.textContent = `${state.fileName}: could not be read.`; }
+        setResult("–", data.message, "error");
+      }
+      break;
+  }
+}
+
+/**
+ * Register the service worker (offline use + security headers). If the page is not yet cross-origin
+ * isolated and the service worker has just taken control, reload once so its headers apply and
+ * WebAssembly threads become available. Returns false if a reload is under way.
+ */
+async function setUpServiceWorker() {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) return true;
+  try {
+    const registration = await navigator.serviceWorker.register(scriptURL("../sw.js"), { scope: new URL("../", import.meta.url).pathname });
+    if (window.crossOriginIsolated) { sessionStorage.removeItem(RELOAD_FLAG); return true; }
+    if (!navigator.serviceWorker.controller && !registration.active) {
+      // First visit: wait (briefly) for the new worker to take control.
+      await Promise.race([
+        new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true })),
+        new Promise((resolve) => setTimeout(resolve, 4000)),
+      ]);
+    }
+    if (navigator.serviceWorker.controller && !sessionStorage.getItem(RELOAD_FLAG)) {
+      sessionStorage.setItem(RELOAD_FLAG, "1");
+      location.reload();
+      return false;
+    }
+  } catch { /* storage or registration blocked: carry on single-threaded */ }
+  return true;
+}
+
+function startWorker() {
+  worker = new Worker(scriptURL("./worker.js"), { type: "module" });
+  worker.onmessage = onWorkerMessage;
+  worker.onerror = (e) => {
+    el.statusBox.classList.add("error");
+    el.progress.hidden = true;
+    el.status.textContent = `The model could not be started (${e.message || "the inference worker failed to load"}).`;
+    document.documentElement.dataset.ready = "error";
+  };
+}
+
+function loadModel() {
+  el.loadModel.hidden = true;
+  el.progress.hidden = false;
+  const prefer = new URLSearchParams(location.search).get("backend") === "webgpu" ? "webgpu" : "wasm";
+  worker.postMessage({ type: "init", prefer });
+}
+
+async function main() {
+  if (typeof Worker !== "function" || typeof WebAssembly !== "object" || typeof OffscreenCanvas !== "function") {
+    el.unsupported.hidden = false;
+    el.statusBox.hidden = true;
+    return;
+  }
+  if (!(await setUpServiceWorker())) return;
+  startWorker();
+
+  el.file.addEventListener("change", () => openFile(el.file.files[0]));
+  for (const type of ["dragenter", "dragover"]) {
+    el.dropzone.addEventListener(type, (e) => { e.preventDefault(); el.dropzone.classList.add("dragover"); });
+  }
+  for (const type of ["dragleave", "drop"]) {
+    el.dropzone.addEventListener(type, (e) => { e.preventDefault(); el.dropzone.classList.remove("dragover"); });
+  }
+  el.dropzone.addEventListener("drop", (e) => openFile(e.dataTransfer?.files?.[0]));
+  // A file dropped outside the drop zone should not navigate away from the page.
+  for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => e.preventDefault());
+  document.addEventListener("paste", (e) => {
+    const file = e.clipboardData?.files?.[0];
+    if (file) { e.preventDefault(); openFile(file); }
+  });
+  el.remove.addEventListener("click", removeFile);
+  for (const input of [...sexInputs, el.voi, el.invert]) input.addEventListener("change", requestRun);
+
+  // Respect the Save-Data preference: ask before a large download.
+  let modelStored = false;
+  try { modelStored = (await caches.keys()).some((key) => key.startsWith("baevit-model-")); } catch { /* no Cache Storage */ }
+  if (navigator.connection?.saveData && !modelStored) {
+    let size = "";
+    try {
+      const manifest = await (await fetch(new URL("../model/manifest.json", import.meta.url))).json();
+      size = ` (${Math.round((manifest.graph.bytes + manifest.weights.bytes) / 1e6)} MB)`;
+    } catch { /* size unknown */ }
+    el.progress.hidden = true;
+    el.status.textContent = "The model has not been downloaded because data saving is on.";
+    el.loadModel.textContent = `Download model${size}`;
+    el.loadModel.hidden = false;
+    el.loadModel.addEventListener("click", loadModel, { once: true });
+  } else {
+    loadModel();
+  }
+}
+
+main();

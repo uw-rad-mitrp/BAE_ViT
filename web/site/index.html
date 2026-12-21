@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BAE-ViT bone age estimation in the browser</title>
+  <meta name="description" content="Estimate pediatric bone age from a hand radiograph with the BAE-ViT vision transformer. Runs entirely in your browser; research demo, not for clinical use.">
+  <!-- Keep in sync with sw.js and _headers. sw.js also delivers this policy as a response header, which covers worker scripts. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self'; style-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types baevit default">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#101214" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the estimator</a>
+  <header class="site-header">
+    <div>
+      <h1>BAE-ViT bone age estimation</h1>
+      <p class="lede">A vision transformer that estimates pediatric bone age from a hand radiograph and the patient's sex. It runs entirely in this browser: the image never leaves your device.</p>
+    </div>
+    <p class="badge"><strong>Research demo.</strong> Not a medical device, not for clinical use.</p>
+  </header>
+
+  <noscript><p class="notice error">This page needs JavaScript to run the model in your browser.</p></noscript>
+  <p class="notice error" id="unsupported" hidden>This browser cannot run the model. Use a current version of Chrome, Edge, Firefox or Safari.</p>
+
+  <main id="main">
+    <section class="panel" aria-labelledby="input-heading">
+      <h2 id="input-heading">Input</h2>
+
+      <label class="dropzone" id="dropzone" for="file">
+        <span class="dropzone-title">Choose a hand radiograph</span>
+        <span class="dropzone-hint">or drop or paste one here. PNG, JPEG or DICOM.</span>
+        <input type="file" id="file" accept=".png,.jpg,.jpeg,.dcm,.dicom,.dic,image/png,image/jpeg,application/dicom">
+      </label>
+      <div class="file-row" id="file-row" hidden>
+        <p class="file-info" id="file-info"></p>
+        <button type="button" class="button-quiet" id="remove">Remove image</button>
+      </div>
+
+      <fieldset class="field" id="sex-field">
+        <legend>Sex <span class="required">(required)</span></legend>
+        <div class="segmented">
+          <label><input type="radio" name="sex" value="female" aria-describedby="sex-hint"> <span>Female</span></label>
+          <label><input type="radio" name="sex" value="male" aria-describedby="sex-hint"> <span>Male</span></label>
+        </div>
+        <p class="hint" id="sex-hint">The model takes sex as an input. It is cleared for each new image so it is never carried over by mistake.</p>
+      </fieldset>
+
+      <div class="field" id="voi-field" hidden>
+        <label for="voi">DICOM display transform</label>
+        <select id="voi" aria-describedby="voi-hint"></select>
+        <p class="hint" id="voi-hint">How stored pixel values are mapped to gray levels before the model sees them. The file's first choice is selected.</p>
+      </div>
+
+      <div class="field">
+        <label class="check"><input type="checkbox" id="invert" aria-describedby="invert-hint"> <span>Invert grayscale</span></label>
+        <p class="hint" id="invert-hint">Bone should appear white in the preview. Tick this if your image shows bone as black.</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="output-heading">
+      <h2 id="output-heading">What the model sees</h2>
+      <figure class="preview">
+        <canvas id="preview" width="512" height="512" role="img" aria-label="No image loaded yet"></canvas>
+        <figcaption id="preview-caption">Your radiograph will be shown here with the region the model uses outlined.</figcaption>
+      </figure>
+
+      <div class="result" id="result" role="status" aria-atomic="true">
+        <h2 class="result-label">Estimated bone age</h2>
+        <p class="result-value" id="result-value">–</p>
+        <p class="result-detail" id="result-detail">Choose a radiograph and select sex.</p>
+      </div>
+    </section>
+  </main>
+
+  <section class="status" aria-label="Model status">
+    <p id="status" role="status">Starting…</p>
+    <progress id="progress" max="1" value="0" aria-label="Model loading progress"></progress>
+    <button type="button" class="button" id="load-model" hidden>Download model</button>
+    <p class="status-detail" id="status-detail"></p>
+  </section>
+
+  <footer class="site-footer">
+    <p><strong>Privacy.</strong> Decoding, preprocessing and inference all happen on this device. The page only loads files from its own address and uploads nothing; once the model has loaded it keeps working with the network disconnected.</p>
+    <p><strong>Limits.</strong> The model was trained on the 2017 RSNA Pediatric Bone Age Challenge radiographs. It always returns a number, including for images that are not hand radiographs, are poorly positioned, or differ from that training data. Results are for research and demonstration only.</p>
+    <p><strong>Model.</strong> <a href="https://github.com/uw-rad-mitrp/BAE_ViT" rel="noopener noreferrer">BAE-ViT on GitHub</a>, about 21 million parameters, run with ONNX Runtime Web. Preprocessing matches the repository's evaluation transform: resize to 585 pixels on the short side, then a 512 × 512 center crop.</p>
+  </footer>
+</body>
+</html>

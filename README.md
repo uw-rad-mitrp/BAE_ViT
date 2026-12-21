@@ -64,3 +64,10 @@ Run the following command for multi-crop test:
 ```bash
 python -m torch.distributed.launch --nproc_per_node 1 --master_port 12413 main.py --cfg configs/baevit.yaml --data-path dataset/rsna --batch-size 32 --accumulation-steps 1 --output output/rsna --tag inference --criterion l1 --random_seed 0 --eval --test_only --multicrop_test --resume output/baevit-ckpt_epoch_299.pth
 ```
+
+## Run in the Browser
+
+[`web/`](web/) contains a static page that runs the model entirely in the browser (PNG, JPEG or DICOM input)
+with ONNX Runtime Web; images are processed on the user's device and never uploaded. It reproduces the PyTorch
+model's output with the default evaluation transform. See [`web/README.md`](web/README.md) for how it works,
+how to run it locally and how it was verified. Research demo only: not a medical device, not for clinical use.
