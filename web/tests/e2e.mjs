@@ -139,6 +139,21 @@ try {
   check(await page.evaluate(() => document.querySelector('input[name="sex"]:checked') === null), 'sex is cleared when a new non-DICOM image is opened');
   check((await page.textContent('#result-detail')).includes('Select sex'), 'no estimate is shown until sex is selected');
 
+  // Results are reused: switching a setting away and back must not run the model again.
+  {
+    const f = files.at(-1); const name = await openFile(f);
+    const settled = (sex, cached) => page.waitForFunction(([s, c]) => { const r = document.getElementById('result'); return r.dataset.months && !r.classList.contains('busy') && r.dataset.cached === c && document.getElementById('result-detail').textContent.includes(`, ${s}.`); }, [sex, cached], { timeout: 120000 });
+    await page.check('input[name="sex"][value="male"]', { force: true }); await settled('male', 'false');
+    const first = Number(await page.evaluate(() => document.getElementById('result').dataset.months));
+    await page.check('input[name="sex"][value="female"]', { force: true }); await settled('female', 'false');
+    const other = Number(await page.evaluate(() => document.getElementById('result').dataset.months));
+    await page.check('input[name="sex"][value="male"]', { force: true }); await settled('male', 'true');
+    const back = { v: Number(await page.evaluate(() => document.getElementById('result').dataset.months)), detail: await page.textContent('#result-detail') };
+    check(back.v === first && other !== first && /Already computed/.test(back.detail) && Math.abs(first - ref[name].male) <= 0.05,
+      `switching sex recomputes (${first.toFixed(1)} -> ${other.toFixed(1)}); switching back reuses the earlier result without running the model (${back.v.toFixed(1)})`);
+    check(await page.evaluate(() => document.getElementById('invert') === null), 'no invert control on the page');
+  }
+
   // Multi-crop: ten fixed-seed crops, median; must match PyTorch at the same crop positions.
   {
     const f = files.at(-1); const name = await openFile(f);

@@ -72,7 +72,9 @@ Single-frame grayscale (MONOCHROME1/2), 8 or 16 bits allocated. Transfer syntaxe
 Endian, Explicit VR Big Endian, RLE Lossless, JPEG Baseline (8-bit), JPEG Lossless (processes 14 and 14 SV1),
 JPEG-LS, JPEG 2000. Not supported, with a clear message: Deflated, JPEG Extended 12-bit, HTJ2K, color and
 multi-frame images. The VOI LUT sequence is preferred over window center/width when both are present (as pydicom
-does); the page lets the user pick another display transform or invert the grayscale.
+does); the page lets the user pick another display transform. Polarity (MONOCHROME1, Presentation LUT Shape) is taken from
+the file's header. PNG and JPEG images are used as they are; there is no manual invert control, because the model
+was trained with RandAugment, which includes inversion, and its estimates change little when an image is inverted.
 
 ## Rebuild
 
