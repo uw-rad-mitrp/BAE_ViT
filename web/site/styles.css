@@ -16,7 +16,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0 auto; padding: 1.25rem; max-width: 68rem; background: var(--bg); color: var(--text); }
-h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .35rem; letter-spacing: -.01em; text-wrap: balance; }
+h1 { font-size: clamp(1.25rem, 3.2vw, 1.5rem); max-width: 46rem; line-height: 1.25; margin: 0 0 .35rem; letter-spacing: -.01em; text-wrap: balance; }
 h2 { font-size: 1rem; margin: 0 0 1rem; }
 p { margin: 0; }
 a { color: var(--accent); text-underline-offset: .15em; }
@@ -24,6 +24,7 @@ a { color: var(--accent); text-underline-offset: .15em; }
 .skip-link { position: absolute; left: -999rem; top: .5rem; padding: .5rem .75rem; background: var(--panel); border-radius: 8px; }
 .skip-link:focus { left: .5rem; z-index: 1; }
 .site-header { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-start; justify-content: space-between; margin-bottom: 1.25rem; }
+.paper { font-size: .9rem; max-width: 46rem; margin-bottom: .5rem; text-wrap: pretty; }
 .lede { color: var(--muted); max-width: 46rem; text-wrap: pretty; }
 .badge { background: var(--warn-bg); color: var(--warn-text); padding: .4rem .85rem; border-radius: 999px; font-size: .875rem; }
 .notice { padding: .75rem 1rem; border: 1px solid currentColor; border-radius: var(--radius); margin-bottom: 1.25rem; }
@@ -39,6 +40,8 @@ main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap:
 .dropzone-hint { color: var(--muted); font-size: .9rem; }
 /* Visually hidden but focusable: the label is the visible control. */
 .dropzone input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.example { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin-top: .75rem; }
+.example .hint { margin: 0; flex: 1 1 14rem; }
 .file-row { display: flex; gap: .75rem; align-items: center; justify-content: space-between; margin-top: .6rem; }
 .file-info { font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BAE-ViT bone age estimation in the browser</title>
+  <title>BAE-ViT: bone age estimation in the browser</title>
   <meta name="description" content="Estimate pediatric bone age from a hand radiograph with the BAE-ViT vision transformer. Runs entirely in your browser; research demo, not for clinical use.">
   <!-- Keep in sync with sw.js and _headers. sw.js also delivers this policy as a response header, which covers worker scripts. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self'; style-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types baevit default">
@@ -21,8 +21,12 @@
   <a class="skip-link" href="#main">Skip to the estimator</a>
   <header class="site-header">
     <div>
-      <h1>BAE-ViT bone age estimation</h1>
-      <p class="lede">A vision transformer that estimates pediatric bone age from a hand radiograph and the patient's sex. It runs entirely in this browser: the image never leaves your device.</p>
+      <h1>BAE-ViT: An Efficient Multimodal Vision Transformer for Bone Age Estimation</h1>
+      <p class="paper">Zhang J, Chen W, Joshi T, Zhang X, Loh P-L, Jog V, Bruce RJ, Garrett JW, McMillan AB.
+        <cite>Tomography</cite> 2024;10(12):2058–2072.
+        <a href="https://doi.org/10.3390/tomography10120146" rel="noopener noreferrer">doi:10.3390/tomography10120146</a>.
+        University of Wisconsin–Madison.</p>
+      <p class="lede">Run the paper's model here: it estimates pediatric bone age from a hand radiograph and the patient's sex, entirely in this browser. The image never leaves your device.</p>
     </div>
     <p class="badge"><strong>Research demo.</strong> Not a medical device, not for clinical use.</p>
   </header>
@@ -39,6 +43,10 @@
         <span class="dropzone-hint">or drop or paste one here. PNG, JPEG or DICOM.</span>
         <input type="file" id="file" accept=".png,.jpg,.jpeg,.dcm,.dicom,.dic,image/png,image/jpeg,application/dicom">
       </label>
+      <p class="example">
+        <button type="button" class="button-quiet" id="example" data-src="examples/rsna-1520.png" data-name="rsna-1520.png" data-sex="male" data-reference-months="135">Try an example radiograph</button>
+        <span class="hint">RSNA challenge training image 1520 (male, radiologist reading 135 months). The model saw this image during training.</span>
+      </p>
       <div class="file-row" id="file-row" hidden>
         <p class="file-info" id="file-info"></p>
         <button type="button" class="button-quiet" id="remove">Remove image</button>
@@ -90,7 +98,8 @@
   <footer class="site-footer">
     <p><strong>Privacy.</strong> Decoding, preprocessing and inference all happen on this device. The page only loads files from its own address and uploads nothing; once the model has loaded it keeps working with the network disconnected.</p>
     <p><strong>Limits.</strong> The model was trained on the 2017 RSNA Pediatric Bone Age Challenge radiographs. It always returns a number, including for images that are not hand radiographs, are poorly positioned, or differ from that training data. Results are for research and demonstration only.</p>
-    <p><strong>Model.</strong> <a href="https://github.com/uw-rad-mitrp/BAE_ViT" rel="noopener noreferrer">BAE-ViT on GitHub</a>, about 21 million parameters, run with ONNX Runtime Web. Preprocessing matches the repository's evaluation transform: resize to 585 pixels on the short side, then a 512 × 512 center crop.</p>
+    <p><strong>Example image.</strong> From the <a href="https://www.rsna.org/rsnai/ai-image-challenge/RSNA-Pediatric-Bone-Age-Challenge-2017" rel="noopener noreferrer">RSNA Pediatric Bone Age Challenge datasets</a>, shared under their terms of use for non-commercial research and education. Halabi SS, Prevedello LM, Kalpathy-Cramer J, et al. The RSNA Pediatric Bone Age Machine Learning Challenge. <cite>Radiology</cite> 2018;290(2):498–503.</p>
+    <p><strong>Model.</strong> Code and weights: <a href="https://github.com/uw-rad-mitrp/BAE_ViT" rel="noopener noreferrer">BAE-ViT on GitHub</a>. About 21 million parameters, run with ONNX Runtime Web. Preprocessing matches the repository's evaluation transform: resize to 585 pixels on the short side, then a 512 × 512 center crop.</p>
   </footer>
 </body>
 </html>

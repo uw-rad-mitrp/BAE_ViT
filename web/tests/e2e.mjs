@@ -139,6 +139,15 @@ try {
   check(await page.evaluate(() => document.querySelector('input[name="sex"]:checked') === null), 'sex is cleared when a new non-DICOM image is opened');
   check((await page.textContent('#result-detail')).includes('Select sex'), 'no estimate is shown until sex is selected');
 
+  // Built-in example: loads, sets sex from its record, and matches PyTorch.
+  await page.click('#example');
+  await page.waitForFunction(() => document.getElementById('result').dataset.months && !document.getElementById('result').classList.contains('busy'), null, { timeout: 120000 });
+  const ex = { v: Number(await page.evaluate(() => document.getElementById('result').dataset.months)), sex: await page.evaluate(() => document.querySelector('input[name="sex"]:checked')?.value), detail: await page.textContent('#result-detail') };
+  const exRef = ref['1520.png']?.male;
+  check(ex.sex === 'male' && /Radiologist reading for this example: 135 months/.test(ex.detail) && (exRef === undefined || Math.abs(ex.v - exRef) <= 0.05),
+    `example image loads with sex preset and reference shown (${ex.v.toFixed(2)} months${exRef === undefined ? '' : `, PyTorch ${exRef.toFixed(2)}`})`);
+  await page.screenshot({ path: `${shots}/example.png`, fullPage: true });
+
   // Remove image
   await page.click('#remove');
   check(await page.evaluate(() => document.getElementById('file-row').hidden && document.getElementById('result-value').textContent === '–'), 'Remove image clears the file, preview and result');
