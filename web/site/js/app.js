@@ -223,7 +223,11 @@ function onWorkerMessage({ data }) {
         ? ` Median of ${data.crops} crops (range ${Math.max(0, data.min).toFixed(1)} to ${Math.max(0, data.max).toFixed(1)}).`
         : "";
       const reference = state.example ? ` Radiologist reading for this example: ${state.example.referenceMonths} months.` : "";
-      setResult(age.main, `${age.months}, ${data.male ? "male" : "female"}.${how} Computed on this device in ${(data.ms / 1000).toFixed(data.mode === "multi" ? 1 : 2)} s.${reference}`);
+      const timing = data.cached
+        ? "Already computed for these settings."
+        : `Computed on this device in ${(data.ms / 1000).toFixed(data.mode === "multi" ? 1 : 2)} s.`;
+      setResult(age.main, `${age.months}, ${data.male ? "male" : "female"}.${how} ${timing}${reference}`);
+      el.result.dataset.cached = String(Boolean(data.cached));
       el.result.dataset.months = String(data.months);
       el.result.dataset.mode = data.mode;
       break;

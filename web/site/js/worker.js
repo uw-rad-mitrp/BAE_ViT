@@ -228,6 +228,7 @@ async function decodeRaster(blob) {
 
 async function open({ id, file }) {
   opened = null;
+  computed.clear();
   if (file.size > MAX_FILE_BYTES) throw new Error("This file is too large.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (isDicom(bytes)) {
@@ -246,6 +247,9 @@ async function open({ id, file }) {
 }
 
 let latestRun = 0; // newest run request; older multi-crop runs stop between crops
+// Model outputs already computed for the open image, keyed by every setting that changes the model's input.
+// Returning to a combination seen before (toggling invert, sex or cropping back) costs no inference.
+const computed = new Map();
 
 async function run({ id, seq, male, voiIndex, invert, mode }) {
   if (!opened || opened.id !== id) return;
@@ -261,16 +265,25 @@ async function run({ id, seq, male, voiIndex, invert, mode }) {
   post({ type: "preview", id, seq, mode: multi ? "multi" : "center", preview: { width, height, pixels }, boxes, pending: Boolean(canInfer) }, [pixels.buffer]);
   if (!canInfer) return;
 
-  const t0 = performance.now();
-  const outputs = [];
-  for (let i = 0; i < inputs.length; i++) {
-    if (seq !== latestRun) return; // superseded by a newer request
-    if (multi) post({ type: "progress", id, seq, done: i, total: inputs.length });
-    outputs.push(await infer(inputs[i], male));
+  const key = `${male ? 1 : 0}|${multi ? "multi" : "center"}|${opened.kind === "dicom" ? voiIndex : 0}|${invert ? 1 : 0}`;
+  let hit = computed.get(key);
+  const cached = Boolean(hit);
+  if (!hit) {
+    const t0 = performance.now();
+    const outputs = [];
+    for (let i = 0; i < inputs.length; i++) {
+      if (seq !== latestRun) return; // superseded by a newer request
+      if (multi) post({ type: "progress", id, seq, done: i, total: inputs.length });
+      outputs.push(await infer(inputs[i], male));
+    }
+    if (!opened || opened.id !== id) return; // the image was replaced while this ran
+    hit = { outputs, ms: performance.now() - t0 };
+    computed.set(key, hit);
   }
+  const { outputs, ms } = hit;
   const months = multi ? lowerMedian(outputs) : outputs[0];
   post({
-    type: "result", id, seq, months, ms: performance.now() - t0, male, mode: multi ? "multi" : "center",
+    type: "result", id, seq, months, ms, cached, male, mode: multi ? "multi" : "center",
     crops: outputs.length, min: Math.min(...outputs), max: Math.max(...outputs),
   });
 }
@@ -291,7 +304,7 @@ self.onmessage = ({ data }) => {
   if (data.type === "run") latestRun = data.seq;
   queue = queue.then(async () => {
     try {
-      if (data.type === "close") opened = null;
+      if (data.type === "close") { opened = null; computed.clear(); }
       else if (data.type === "open") await open(data);
       else if (data.type === "run") await run(data);
     } catch (e) {
