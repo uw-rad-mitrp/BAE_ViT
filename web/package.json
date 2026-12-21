@@ -1,0 +1,27 @@
+{
+  "name": "baevit-web",
+  "version": "1.0.0",
+  "description": "BAE-ViT bone age estimation in the browser",
+  "scripts": {
+    "vendor": "node tools/vendor.mjs",
+    "serve": "python3 tools/serve.py",
+    "test": "node tests/e2e.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@cornerstonejs/codec-charls": "^1.2.7",
+    "@cornerstonejs/codec-openjpeg": "^1.3.6",
+    "dicom-parser": "^1.8.21",
+    "jpeg-lossless-decoder-js": "^2.1.2",
+    "onnxruntime-web": "^1.31.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1"
+  },
+  "type": "module",
+  "private": true
+}
