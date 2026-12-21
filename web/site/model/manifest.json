@@ -1,0 +1,46 @@
+{
+  "model": "BAE-ViT (rsna_baevit, epoch 299)",
+  "opset": 18,
+  "graph": {
+    "file": "baevit.onnx",
+    "bytes": 1174339,
+    "sha256": "fc2adee0309def3b518d0bbbde0c820c00fe81dc829ffa65351dcd1884719565"
+  },
+  "weights": {
+    "externalDataPath": "baevit.onnx.data",
+    "bytes": 92813632,
+    "sha256": "28fc29b0e91ae8e9be697f26b19f467aaab0d51b1ba159ba32edb0aa104b817e",
+    "shards": [
+      {
+        "file": "weights-3c88578cd53d7bcd.bin",
+        "bytes": 25165824,
+        "sha256": "3c88578cd53d7bcdbebcdcbe854129e7a65869ce36211d4cecf665ff1b0ae162"
+      },
+      {
+        "file": "weights-8d44f7688719ae73.bin",
+        "bytes": 25165824,
+        "sha256": "8d44f7688719ae73ba189a843e2f85dade90e48c77b632e417608490f7cb418d"
+      },
+      {
+        "file": "weights-d7098d1b968693fa.bin",
+        "bytes": 25165824,
+        "sha256": "d7098d1b968693fadcce92f96cfb5c7844bf0b46ce687e5d58406eb5c1fc3b36"
+      },
+      {
+        "file": "weights-76f707ad22b97c72.bin",
+        "bytes": 17316160,
+        "sha256": "76f707ad22b97c729ba0b22eb0f81bc6a2e18d563db4653ab8ea9f13609f5479"
+      }
+    ]
+  },
+  "input": {
+    "size": 512,
+    "resizeShortSide": 585,
+    "interpolation": "bicubic (PIL, antialiased)"
+  },
+  "selfTest": {
+    "pattern": "((7x + 13y) mod 256) / 255",
+    "maleMonths": 145.55410766601562,
+    "femaleMonths": 122.2547836303711
+  }
+}
