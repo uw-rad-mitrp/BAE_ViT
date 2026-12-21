@@ -7,7 +7,8 @@ const el = {
   canvas: $("preview"), caption: $("preview-caption"),
   result: $("result"), value: $("result-value"), detail: $("result-detail"),
   statusBox: document.querySelector(".status"), status: $("status"), progress: $("progress"),
-  statusDetail: $("status-detail"), loadModel: $("load-model"), unsupported: $("unsupported"),
+  statusDetail: $("status-detail"), statusDetails: $("status-details"), loadModel: $("load-model"), unsupported: $("unsupported"),
+  previewBox: document.querySelector(".preview"),
 };
 const sexInputs = [...document.querySelectorAll('input[name="sex"]')];
 const SEX_HINT = el.sexHint.textContent;
@@ -27,7 +28,8 @@ const scriptURL = (relative) => {
   return policy ? policy.createScriptURL(url) : url;
 };
 
-const state = { ready: false, fileId: 0, fileName: "", opened: false, seq: 0, shown: 0, example: null };
+const state = { ready: false, loadProgress: null, fileId: 0, fileName: "", opened: false, seq: 0, shown: 0, example: null };
+const EXAMPLE_LABEL = el.example.textContent;
 let worker = null;
 
 const selectedSex = () => sexInputs.find((i) => i.checked)?.value ?? null;
@@ -40,8 +42,13 @@ function formatAge(months) {
   return { main: `${years} y ${rem} mo`, months: `${m.toFixed(1)} months` };
 }
 
+const waitingText = () => (state.loadProgress !== null && state.loadProgress < 1
+  ? `Waiting for the model to download: ${Math.round(state.loadProgress * 100)}%…`
+  : "Waiting for the model to start…");
+
 function setResult(value, detail, cls = "") {
   el.result.className = `result ${cls}`.trim();
+  el.previewBox.classList.toggle("busy", cls === "busy" && state.opened === false);
   el.result.setAttribute("aria-busy", String(cls === "busy"));
   if (value !== null) el.value.textContent = value;
   el.detail.textContent = detail;
@@ -59,7 +66,7 @@ function requestRun() {
     voiIndex: Math.max(0, el.voi.selectedIndex), invert: el.invert.checked,
   });
   if (sex === null) setResult("–", "Select sex to get an estimate.");
-  else if (!state.ready) setResult("–", "Waiting for the model to finish loading…", "busy");
+  else if (!state.ready) setResult("–", waitingText(), "busy waiting");
   else setResult(null, "Estimating…", "busy");
 }
 
@@ -95,6 +102,8 @@ function openFile(file, example = null) {
 async function openExample() {
   const { src, name, sex, referenceMonths } = el.example.dataset;
   el.example.disabled = true;
+  el.example.textContent = "Loading example…";
+  setResult("–", "Loading the example image…", "busy");
   try {
     const response = await fetch(new URL(`../${src}`, import.meta.url));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -103,6 +112,7 @@ async function openExample() {
     setResult("–", "The example image could not be loaded. Check your connection and try again.", "error");
   } finally {
     el.example.disabled = false;
+    el.example.textContent = EXAMPLE_LABEL;
   }
 }
 
@@ -146,15 +156,20 @@ function drawPreview({ width, height, pixels }, box) {
 function onWorkerMessage({ data }) {
   switch (data.type) {
     case "status":
+      state.loadProgress = data.progress;
       el.status.textContent = data.progress === null ? data.text : `${data.text} ${Math.round(data.progress * 100)}%`;
       if (data.progress !== null) el.progress.value = data.progress; else el.progress.removeAttribute("value");
+      // Anyone already waiting for an estimate sees the same progress next to the result.
+      if (el.result.classList.contains("waiting")) el.detail.textContent = waitingText();
       break;
     case "ready": {
       state.ready = true;
       el.progress.hidden = true;
+      el.statusBox.classList.add("ready");
+      el.statusDetails.hidden = false;
       const b = data.backend;
       const how = b.name === "webgpu" ? "WebGPU" : `WebAssembly, ${b.threads} thread${b.threads === 1 ? "" : "s"}`;
-      el.status.textContent = `Model ready (${how}).`;
+      el.status.textContent = `Model ready (${how})`;
       el.statusDetail.textContent =
         `${(data.modelBytes / 1e6).toFixed(0)} MB model ${data.fromCache ? "loaded from this browser's storage" : "downloaded and stored in this browser"} ` +
         `in ${(data.loadMs / 1000).toFixed(1)} s. Start-up check against the PyTorch reference passed (difference ${b.selfTestError.toFixed(4)} months).` +
@@ -244,6 +259,7 @@ function startWorker() {
 }
 
 function loadModel() {
+  el.statusBox.classList.remove("idle");
   el.loadModel.hidden = true;
   el.progress.hidden = false;
   const prefer = new URLSearchParams(location.search).get("backend") === "webgpu" ? "webgpu" : "wasm";
@@ -287,6 +303,7 @@ async function main() {
       size = ` (${Math.round((manifest.graph.bytes + manifest.weights.bytes) / 1e6)} MB)`;
     } catch { /* size unknown */ }
     el.progress.hidden = true;
+    el.statusBox.classList.add("idle");
     el.status.textContent = "The model has not been downloaded because data saving is on.";
     el.loadModel.textContent = `Download model${size}`;
     el.loadModel.hidden = false;

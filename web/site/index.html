@@ -34,6 +34,19 @@
   <noscript><p class="notice error">This page needs JavaScript to run the model in your browser.</p></noscript>
   <p class="notice error" id="unsupported" hidden>This browser cannot run the model. Use a current version of Chrome, Edge, Firefox or Safari.</p>
 
+  <section class="status" aria-label="Model status">
+    <div class="status-line">
+      <span class="spinner" id="status-spinner" aria-hidden="true"></span>
+      <p id="status" role="status">Starting…</p>
+      <button type="button" class="button" id="load-model" hidden>Download model</button>
+    </div>
+    <progress id="progress" max="1" value="0" aria-label="Model loading progress"></progress>
+    <details class="status-details" id="status-details" hidden>
+      <summary>Model details</summary>
+      <p id="status-detail"></p>
+    </details>
+  </section>
+
   <main id="main">
     <section class="panel" aria-labelledby="input-heading">
       <h2 id="input-heading">Input</h2>
@@ -74,26 +87,20 @@
     </section>
 
     <section class="panel" aria-labelledby="output-heading">
-      <h2 id="output-heading">What the model sees</h2>
+      <h2 id="output-heading">Estimate</h2>
+      <div class="result" id="result" role="status" aria-atomic="true">
+        <p class="result-label">Estimated bone age</p>
+        <p class="result-value" id="result-value">–</p>
+        <p class="result-detail"><span class="spinner" aria-hidden="true"></span><span id="result-detail">Choose a radiograph and select sex.</span></p>
+      </div>
+
+      <h3 class="preview-heading">What the model sees</h3>
       <figure class="preview">
         <canvas id="preview" width="512" height="512" role="img" aria-label="No image loaded yet"></canvas>
         <figcaption id="preview-caption">Your radiograph will be shown here with the region the model uses outlined.</figcaption>
       </figure>
-
-      <div class="result" id="result" role="status" aria-atomic="true">
-        <h2 class="result-label">Estimated bone age</h2>
-        <p class="result-value" id="result-value">–</p>
-        <p class="result-detail" id="result-detail">Choose a radiograph and select sex.</p>
-      </div>
     </section>
   </main>
-
-  <section class="status" aria-label="Model status">
-    <p id="status" role="status">Starting…</p>
-    <progress id="progress" max="1" value="0" aria-label="Model loading progress"></progress>
-    <button type="button" class="button" id="load-model" hidden>Download model</button>
-    <p class="status-detail" id="status-detail"></p>
-  </section>
 
   <footer class="site-footer">
     <p><strong>Privacy.</strong> Decoding, preprocessing and inference all happen on this device. The page only loads files from its own address and uploads nothing; once the model has loaded it keeps working with the network disconnected.</p>

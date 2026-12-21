@@ -2,7 +2,7 @@
 // image decoding (PNG/JPEG/DICOM), preprocessing and BAE-ViT inference. Nothing leaves the device.
 
 import { prepareInput, rgbaToGray, INPUT_SIZE } from "./preprocess.js";
-import { parseDicom, renderDicom, isDicom, DicomError } from "./dicom.js";
+import { parseDicom, renderDicom, isDicom } from "./dicom.js";
 
 const MODEL_DIR = new URL("../model/", import.meta.url);
 const ORT_DIR = new URL("../vendor/ort/", import.meta.url);
@@ -178,7 +178,7 @@ async function init({ prefer }) {
   const progress = (i, n) => {
     done[i] = n;
     const fraction = done.reduce((a, b) => a + b, 0) / total;
-    if (fraction - lastShown >= 0.01 || fraction === 1) { lastShown = fraction; status("Loading model…", fraction); }
+    if (fraction - lastShown >= 0.01 || fraction === 1) { lastShown = fraction; status(`Downloading model (${Math.round(total / 1e6)} MB)…`, fraction); }
   };
   let offset = 0;
   const fromCache = await Promise.all(parts.map((meta, i) => {
@@ -261,20 +261,26 @@ async function run({ id, seq, male, voiIndex, invert }) {
   post({ type: "result", id, seq, months, ms, male, preview: { width, height, pixels }, cropBox: prep.cropBox }, [pixels.buffer]);
 }
 
-// Messages are handled strictly one at a time.
+const fail = (data, e) => post({
+  type: "error", stage: data.type, id: data.id ?? null, seq: data.seq ?? null,
+  message: e instanceof Error ? e.message : String(e),
+});
+
+// Image messages are handled strictly one at a time. Model loading runs alongside them, so a radiograph
+// can be opened and previewed while the model is still downloading (estimates wait for "ready").
 let queue = Promise.resolve();
 self.onmessage = ({ data }) => {
+  if (data.type === "init") {
+    init(data).catch((e) => fail(data, e));
+    return;
+  }
   queue = queue.then(async () => {
     try {
-      if (data.type === "init") await init(data);
-      else if (data.type === "close") opened = null;
+      if (data.type === "close") opened = null;
       else if (data.type === "open") await open(data);
       else if (data.type === "run") await run(data);
     } catch (e) {
-      post({
-        type: "error", stage: data.type, id: data.id ?? null, seq: data.seq ?? null,
-        message: e instanceof DicomError || e instanceof Error ? e.message : String(e),
-      });
+      fail(data, e);
     }
   });
 };
