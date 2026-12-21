@@ -6,9 +6,17 @@
 // separable bicubic (a = -0.5), fixed-point coefficients, horizontal pass then vertical pass,
 // each rounded to uint8. tests/test_preprocess.py checks it is bit-identical to Pillow.
 // Pure functions, no DOM: usable from a worker and from Node.
+//
+// Two test-time strategies, both from the repository (the paper's Table 1 reports each):
+//   center crop: Resize(585) -> CenterCrop(512), one inference
+//   multi-crop:  Resize(665) -> RandomCrop(512, padding=4), ten crops, median of the ten outputs
 
 export const INPUT_SIZE = 512;
-export const RESIZE_SHORT_SIDE = 585; // int(256 / 224 * 512), as in data/build.py
+export const RESIZE_SHORT_SIDE = 585; // int(256 / 224 * 512), as in data/build.py build_transform
+export const MULTI_CROP_RESIZE = 665; // int(1.3 * 512), as in data/build.py med_multi_crop_transform
+export const MULTI_CROP_PADDING = 4; //  RandomCrop(512, padding=4): zero padding on every side
+export const MULTI_CROP_COUNT = 10; //   config.MI.MULTI_CROP_NUM
+export const MULTI_CROP_SEED = 0;
 
 const PRECISION_BITS = 32 - 8 - 2;
 const BICUBIC_SUPPORT = 2.0;
@@ -151,4 +159,67 @@ export function prepareInput(gray, w, h) {
   const input = new Float32Array(crop.length);
   for (let i = 0; i < crop.length; i++) input[i] = crop[i] / 255;
   return { input, crop, resized: { width: rw, height: rh, pixels: resized }, cropBox: { left, top, size: INPUT_SIZE } };
+}
+
+/** torchvision Resize(int): short side -> size, long side -> int(size * long / short). */
+function resizeShortSide(gray, w, h, size) {
+  const [short, long] = w <= h ? [w, h] : [h, w];
+  const newLong = Math.trunc((size * long) / short);
+  const [rw, rh] = w <= h ? [size, newLong] : [newLong, size];
+  return { width: rw, height: rh, pixels: resizeBicubic(gray, w, h, rw, rh) };
+}
+
+/**
+ * mulberry32: a small, well-known 32-bit PRNG. The repository draws its crops with torch's global RNG, which
+ * cannot be reproduced here, so the crop positions come from this generator with a fixed seed instead: the
+ * same image always gives the same ten crops, in the page and in predict.py, which uses the same generator.
+ */
+export function mulberry32(seed) {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Multi-crop transform: Resize(665) then ten RandomCrop(512, padding=4).
+ * @param {Uint8Array} gray 8-bit grayscale, bone bright, length w * h
+ * @returns {{inputs: Float32Array[], boxes: {left: number, top: number, size: number}[],
+ *            resized: {width: number, height: number, pixels: Uint8Array}}}
+ *   boxes are in resized-image coordinates and may extend up to 4 pixels outside it (the zero padding).
+ */
+export function prepareMultiCrop(gray, w, h, count = MULTI_CROP_COUNT, seed = MULTI_CROP_SEED) {
+  if (gray.length !== w * h) throw new Error("Pixel buffer does not match image dimensions.");
+  if (w < 16 || h < 16) throw new Error("Image is too small.");
+  const resized = resizeShortSide(gray, w, h, MULTI_CROP_RESIZE);
+  const { width: rw, height: rh, pixels } = resized;
+  const pad = MULTI_CROP_PADDING;
+  const random = mulberry32(seed);
+  const inputs = [];
+  const boxes = [];
+  for (let n = 0; n < count; n++) {
+    // torchvision RandomCrop.get_params: top first, then left, each uniform over the padded image
+    const top = Math.floor(random() * (rh + 2 * pad - INPUT_SIZE + 1)) - pad;
+    const left = Math.floor(random() * (rw + 2 * pad - INPUT_SIZE + 1)) - pad;
+    const input = new Float32Array(INPUT_SIZE * INPUT_SIZE); // zeros where the crop lies in the padding
+    for (let y = 0; y < INPUT_SIZE; y++) {
+      const sy = y + top;
+      if (sy < 0 || sy >= rh) continue;
+      const x0 = Math.max(0, -left);
+      const x1 = Math.min(INPUT_SIZE, rw - left);
+      for (let x = x0; x < x1; x++) input[y * INPUT_SIZE + x] = pixels[sy * rw + left + x] / 255;
+    }
+    inputs.push(input);
+    boxes.push({ left, top, size: INPUT_SIZE });
+  }
+  return { inputs, boxes, resized };
+}
+
+/** torch.Tensor.median(): for an even count, the lower of the two middle values. */
+export function lowerMedian(values) {
+  const sorted = Float64Array.from(values).sort();
+  return sorted[(sorted.length - 1) >> 1];
 }

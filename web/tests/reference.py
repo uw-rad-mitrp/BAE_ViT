@@ -1,4 +1,5 @@
-"""PyTorch reference predictions with the repository's own model code and evaluation transform.
+"""PyTorch reference predictions with the repository's own model code and evaluation transforms
+(center crop, and multi-crop at the fixed-seed crop positions that the page and predict.py use).
 Usage: python -I tests/reference.py REPO CKPT OUT.json FILE [FILE ...]   (PNG/JPEG/DICOM)"""
 import json, sys, numpy as np, torch
 from PIL import Image
@@ -31,9 +32,23 @@ def load(path):
     if (shape == 'INVERSE') if shape else ds.PhotometricInterpretation == 'MONOCHROME1': y = 1 - y
     return Image.fromarray(np.floor(np.clip(y, 0, 1) * 255 + 0.5).astype(np.uint8)).convert('RGB')
 
+sys.path.insert(0, repo)
+from predict import multi_crop_offsets, MULTI_CROP_RESIZE, MULTI_CROP_PADDING
+multi_base = transforms.Compose([transforms.Resize(MULTI_CROP_RESIZE, interpolation=InterpolationMode.BICUBIC), transforms.Pad(MULTI_CROP_PADDING)])
+to_tensor = transforms.Compose([transforms.ToTensor(), transforms.Normalize(cfg['IMAGE_MEAN'], cfg['IMAGE_STD'])])
+
+def multi(img, m):
+    """main.py's multi-crop: Resize(665) -> RandomCrop(512, padding=4) x 10 -> model -> torch median."""
+    base = multi_base(img); w, h = base.size[0] - 2 * MULTI_CROP_PADDING, base.size[1] - 2 * MULTI_CROP_PADDING
+    crops = torch.stack([to_tensor(base.crop((l, t, l + 512, t + 512))) for t, l in multi_crop_offsets(w, h)])
+    out = model((crops, torch.tensor([[m, 1 - m]], dtype=torch.float32).repeat(len(crops), 1)))
+    return float(out.median() * LABEL_STD + LABEL_MEAN)
+
 res = {}
 with torch.no_grad():
     for f in files:
         x = t(load(f))[None]
+        img = load(f)
         res[f.split('/')[-1]] = {s: float(model((x, torch.tensor([[m, 1 - m]], dtype=torch.float32)))[0, 0] * LABEL_STD + LABEL_MEAN) for s, m in (('male', 1), ('female', 0))}
+        res[f.split('/')[-1]].update({s + '_multi': multi(img, m) for s, m in (('male', 1), ('female', 0))})
 json.dump(res, open(out, 'w'), indent=1); print(json.dumps(res)[:300])

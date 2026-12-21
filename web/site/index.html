@@ -74,6 +74,15 @@
         <p class="hint" id="sex-hint">The model takes sex as an input. It is cleared for each new image so it is never carried over by mistake.</p>
       </fieldset>
 
+      <fieldset class="field" id="mode-field">
+        <legend>Test-time cropping</legend>
+        <div class="segmented">
+          <label><input type="radio" name="mode" value="center" checked aria-describedby="mode-hint"> <span>Center crop</span></label>
+          <label><input type="radio" name="mode" value="multi" aria-describedby="mode-hint"> <span>Multi-crop</span></label>
+        </div>
+        <p class="hint" id="mode-hint">Center crop: one pass over the central square. Multi-crop: the median of 10 randomly placed crops, about 10 times slower. The paper reports mean absolute errors of 4.4 months (center crop) and 4.1 months (multi-crop) on the RSNA test set.</p>
+      </fieldset>
+
       <div class="field" id="voi-field" hidden>
         <label for="voi">DICOM display transform</label>
         <select id="voi" aria-describedby="voi-hint"></select>
@@ -106,7 +115,7 @@
     <p><strong>Privacy.</strong> Decoding, preprocessing and inference all happen on this device. The page only loads files from its own address and uploads nothing; once the model has loaded it keeps working with the network disconnected.</p>
     <p><strong>Limits.</strong> The model was trained on the 2017 RSNA Pediatric Bone Age Challenge radiographs. It always returns a number, including for images that are not hand radiographs, are poorly positioned, or differ from that training data. Results are for research and demonstration only.</p>
     <p><strong>Example image.</strong> From the <a href="https://www.rsna.org/rsnai/ai-image-challenge/RSNA-Pediatric-Bone-Age-Challenge-2017" rel="noopener noreferrer">RSNA Pediatric Bone Age Challenge datasets</a>, shared under their terms of use for non-commercial research and education. Halabi SS, Prevedello LM, Kalpathy-Cramer J, et al. The RSNA Pediatric Bone Age Machine Learning Challenge. <cite>Radiology</cite> 2018;290(2):498–503.</p>
-    <p><strong>Model.</strong> Code: <a href="https://github.com/uw-rad-mitrp/BAE_ViT" rel="noopener noreferrer">BAE-ViT on GitHub</a>. Weights and a Python example: <a href="https://huggingface.co/mitrp/bae-vit" rel="noopener noreferrer">mitrp/bae-vit on Hugging Face</a>. Code is MIT-licensed; the model weights are CC BY-NC 4.0 (non-commercial). About 21 million parameters, run with ONNX Runtime Web. Preprocessing matches the repository's evaluation transform: resize to 585 pixels on the short side, then a 512 × 512 center crop.</p>
+    <p><strong>Model.</strong> Code: <a href="https://github.com/uw-rad-mitrp/BAE_ViT" rel="noopener noreferrer">BAE-ViT on GitHub</a>. Weights and a Python example: <a href="https://huggingface.co/mitrp/bae-vit" rel="noopener noreferrer">mitrp/bae-vit on Hugging Face</a>. Code is MIT-licensed; the model weights are CC BY-NC 4.0 (non-commercial). About 21 million parameters, run with ONNX Runtime Web. Preprocessing matches the repository's two evaluation transforms: center crop (resize to 585 pixels on the short side, then a 512 × 512 center crop) and multi-crop (resize to 665, then ten random 512 × 512 crops, median of the ten outputs).</p>
   </footer>
 </body>
 </html>

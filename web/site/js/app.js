@@ -11,6 +11,8 @@ const el = {
   previewBox: document.querySelector(".preview"),
 };
 const sexInputs = [...document.querySelectorAll('input[name="sex"]')];
+const modeInputs = [...document.querySelectorAll('input[name="mode"]')];
+const selectedMode = () => modeInputs.find((i) => i.checked)?.value ?? "center";
 const SEX_HINT = el.sexHint.textContent;
 const CAPTION = el.caption.textContent;
 const RELOAD_FLAG = "baevit-isolation-reload";
@@ -63,11 +65,11 @@ function requestRun() {
   worker.postMessage({
     type: "run", id: state.fileId, seq,
     male: sex === null || !state.ready ? null : sex === "male",
-    voiIndex: Math.max(0, el.voi.selectedIndex), invert: el.invert.checked,
+    voiIndex: Math.max(0, el.voi.selectedIndex), invert: el.invert.checked, mode: selectedMode(),
   });
   if (sex === null) setResult("–", "Select sex to get an estimate.");
   else if (!state.ready) setResult("–", waitingText(), "busy waiting");
-  else setResult(null, "Estimating…", "busy");
+  else setResult(null, selectedMode() === "multi" ? "Estimating: crop 1 of 10…" : "Estimating…", "busy");
 }
 
 function resetInputs() {
@@ -129,8 +131,8 @@ function removeFile() {
   el.file.focus();
 }
 
-/** Draw the whole resized radiograph, dim what the model ignores, and outline the model's crop. */
-function drawPreview({ width, height, pixels }, box) {
+/** Draw the whole resized radiograph and outline what the model sees (one center crop, or the ten multi-crops). */
+function drawPreview({ width, height, pixels }, boxes, mode) {
   el.canvas.width = width;
   el.canvas.height = height;
   const ctx = el.canvas.getContext("2d");
@@ -138,12 +140,22 @@ function drawPreview({ width, height, pixels }, box) {
   const out = new Uint32Array(img.data.buffer);
   for (let i = 0; i < pixels.length; i++) out[i] = 0xff000000 | (pixels[i] * 0x010101);
   ctx.putImageData(img, 0, 0);
+  ctx.strokeStyle = "#6cb4ff";
+  if (mode === "multi") {
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.7;
+    for (const box of boxes) ctx.strokeRect(box.left + 1, box.top + 1, box.size - 2, box.size - 2);
+    ctx.globalAlpha = 1;
+    el.canvas.setAttribute("aria-label", `Radiograph preview with the ${boxes.length} square crops used by the model outlined`);
+    el.caption.textContent = `The model sees the ${boxes.length} outlined crops, one at a time, and reports the median of its ${boxes.length} estimates.`;
+    return;
+  }
+  const [box] = boxes;
   ctx.fillStyle = "rgb(0 0 0 / 0.6)";
   ctx.fillRect(0, 0, width, box.top);
   ctx.fillRect(0, box.top + box.size, width, height - box.top - box.size);
   ctx.fillRect(0, box.top, box.left, box.size);
   ctx.fillRect(box.left + box.size, box.top, width - box.left - box.size, box.size);
-  ctx.strokeStyle = "#6cb4ff";
   ctx.lineWidth = 3;
   ctx.strokeRect(box.left + 1.5, box.top + 1.5, box.size - 3, box.size - 3);
   const cut = width > height ? "left and right edges" : height > width ? "top and bottom" : null;
@@ -196,15 +208,24 @@ function onWorkerMessage({ data }) {
       requestRun();
       break;
     }
-    case "result": {
+    case "preview":
       if (data.id !== state.fileId || data.seq < state.shown) return;
       state.shown = data.seq;
-      drawPreview(data.preview, data.cropBox);
-      if (data.seq !== state.seq || data.months === null) return; // superseded, or preview only
+      drawPreview(data.preview, data.boxes, data.mode);
+      break;
+    case "progress":
+      if (data.id === state.fileId && data.seq === state.seq) setResult(null, `Estimating: crop ${data.done + 1} of ${data.total}…`, "busy");
+      break;
+    case "result": {
+      if (data.id !== state.fileId || data.seq !== state.seq) return; // superseded
       const age = formatAge(data.months);
+      const how = data.mode === "multi"
+        ? ` Median of ${data.crops} crops (range ${Math.max(0, data.min).toFixed(1)} to ${Math.max(0, data.max).toFixed(1)}).`
+        : "";
       const reference = state.example ? ` Radiologist reading for this example: ${state.example.referenceMonths} months.` : "";
-      setResult(age.main, `${age.months}, ${data.male ? "male" : "female"}. Computed on this device in ${(data.ms / 1000).toFixed(2)} s.${reference}`);
+      setResult(age.main, `${age.months}, ${data.male ? "male" : "female"}.${how} Computed on this device in ${(data.ms / 1000).toFixed(data.mode === "multi" ? 1 : 2)} s.${reference}`);
       el.result.dataset.months = String(data.months);
+      el.result.dataset.mode = data.mode;
       break;
     }
     case "error":
@@ -291,7 +312,7 @@ async function main() {
   });
   el.remove.addEventListener("click", removeFile);
   el.example.addEventListener("click", openExample);
-  for (const input of [...sexInputs, el.voi, el.invert]) input.addEventListener("change", requestRun);
+  for (const input of [...sexInputs, ...modeInputs, el.voi, el.invert]) input.addEventListener("change", requestRun);
 
   // Respect the Save-Data preference: ask before a large download.
   let modelStored = false;

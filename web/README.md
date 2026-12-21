@@ -42,9 +42,13 @@ The page must be served over HTTP(S); it does not work from `file://`.
 - **Backend.** WebAssembly (SIMD, multi-threaded when the page is cross-origin isolated) is the default.
   WebGPU is opt-in with `?backend=webgpu`. Every start-up runs a fixed test image and compares the result with a
   PyTorch reference stored in `manifest.json`; a backend that does not match is not used.
-- **Preprocessing.** The repository's default evaluation transform, unchanged: bicubic resize so the short side
-  is 585 pixels, then a 512 x 512 center crop. On a portrait radiograph this drops part of the top and bottom of
-  the image, so the page shows the whole radiograph with the model's region outlined.
+- **Preprocessing.** The repository's two evaluation transforms, selectable on the page (the paper's Table 1
+  reports both). Center crop: bicubic resize so the short side is 585 pixels, then a 512 x 512 center crop, one
+  inference. Multi-crop: resize to 665, ten `RandomCrop(512, padding=4)` crops, the median of the ten outputs
+  (`torch.median`, i.e. the lower middle value), ten inferences. The original code draws crop positions from
+  torch's global RNG; the page uses a fixed-seed generator (mulberry32, seed 0), the same as `predict.py` in the
+  repository root, so results are repeatable and the two agree. The page shows the whole radiograph with the
+  model's region or regions outlined.
 - **Model files.** Weights are split into content-addressed shards (24 MiB each), downloaded in parallel with the
   runtime, verified with SHA-256 on every load and kept in Cache Storage.
 - **Sex.** Required for every estimate and cleared whenever a new image is opened. For DICOM it is prefilled from
@@ -90,7 +94,7 @@ The tests take sample files as arguments. The only image stored in this reposito
 challenge's terms of use with the required link and citation shown on the page).
 
 ```
-python -I tests/test_preprocess.py IMAGES...                       # JS preprocessing vs torchvision/Pillow, bit-exact
+python -I tests/test_preprocess.py IMAGES...                       # JS center crop and multi-crops vs torchvision/Pillow, bit-exact
 python -I tests/test_dicom.py SAMPLE.dcm [OUT_JPEG_BASELINE.dcm]   # JS DICOM pipeline vs pydicom, 15 format variants
 python -I tests/reference.py /path/to/BAE_ViT CKPT.pth ref.json FILES...
 node tests/e2e.mjs ref.json FILES...                               # Chrome: estimates vs PyTorch, CSP, offline, axe-core
@@ -103,7 +107,7 @@ as on a GitHub project site.
 
 - WebGPU has not been verified on GPU hardware. It stays opt-in until it has.
 - Accuracy on the RSNA test set has not been re-measured through this page. What is verified is that the page
-  reproduces the PyTorch model's output (to within 0.0001 months on the samples tested).
+  reproduces the PyTorch model's output in both modes (to within 0.0001 months on the samples tested).
 - How well DICOM gray levels match the 8-bit challenge PNGs the model was trained on depends on the file's
   display transform and has not been evaluated.
 - Memory use is about 0.7 GB for the page process in desktop Chrome. Phones with little memory may not load it.
