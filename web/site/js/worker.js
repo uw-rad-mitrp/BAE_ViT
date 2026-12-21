@@ -248,13 +248,13 @@ async function open({ id, file }) {
 
 let latestRun = 0; // newest run request; older multi-crop runs stop between crops
 // Model outputs already computed for the open image, keyed by every setting that changes the model's input.
-// Returning to a combination seen before (toggling invert, sex or cropping back) costs no inference.
+// Returning to a combination seen before (switching sex or cropping back) costs no inference.
 const computed = new Map();
 
-async function run({ id, seq, male, voiIndex, invert, mode }) {
+async function run({ id, seq, male, voiIndex, mode }) {
   if (!opened || opened.id !== id) return;
-  let gray = opened.kind === "dicom" ? renderDicom(opened.dicom, voiIndex) : opened.gray;
-  if (invert) gray = gray.map((v) => 255 - v);
+  // DICOM polarity (MONOCHROME1, Presentation LUT Shape) is applied by renderDicom from the file's header.
+  const gray = opened.kind === "dicom" ? renderDicom(opened.dicom, voiIndex) : opened.gray;
   const multi = mode === "multi";
   const prep = multi ? prepareMultiCrop(gray, opened.width, opened.height) : prepareInput(gray, opened.width, opened.height);
   const inputs = multi ? prep.inputs : [prep.input];
@@ -265,7 +265,7 @@ async function run({ id, seq, male, voiIndex, invert, mode }) {
   post({ type: "preview", id, seq, mode: multi ? "multi" : "center", preview: { width, height, pixels }, boxes, pending: Boolean(canInfer) }, [pixels.buffer]);
   if (!canInfer) return;
 
-  const key = `${male ? 1 : 0}|${multi ? "multi" : "center"}|${opened.kind === "dicom" ? voiIndex : 0}|${invert ? 1 : 0}`;
+  const key = `${male ? 1 : 0}|${multi ? "multi" : "center"}|${opened.kind === "dicom" ? voiIndex : 0}`;
   let hit = computed.get(key);
   const cached = Boolean(hit);
   if (!hit) {

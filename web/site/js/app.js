@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const el = {
   file: $("file"), dropzone: $("dropzone"), example: $("example"), fileRow: $("file-row"), fileInfo: $("file-info"), remove: $("remove"),
-  sexField: $("sex-field"), sexHint: $("sex-hint"), voiField: $("voi-field"), voi: $("voi"), invert: $("invert"),
+  sexField: $("sex-field"), sexHint: $("sex-hint"), voiField: $("voi-field"), voi: $("voi"),
   canvas: $("preview"), caption: $("preview-caption"),
   result: $("result"), value: $("result-value"), detail: $("result-detail"),
   statusBox: document.querySelector(".status"), status: $("status"), progress: $("progress"),
@@ -65,7 +65,7 @@ function requestRun() {
   worker.postMessage({
     type: "run", id: state.fileId, seq,
     male: sex === null || !state.ready ? null : sex === "male",
-    voiIndex: Math.max(0, el.voi.selectedIndex), invert: el.invert.checked, mode: selectedMode(),
+    voiIndex: Math.max(0, el.voi.selectedIndex), mode: selectedMode(),
   });
   if (sex === null) setResult("–", "Select sex to get an estimate.");
   else if (!state.ready) setResult("–", waitingText(), "busy waiting");
@@ -78,7 +78,6 @@ function resetInputs() {
   el.sexField.classList.remove("missing");
   el.voi.replaceChildren();
   el.voiField.hidden = true;
-  el.invert.checked = false;
 }
 
 function clearPreview() {
@@ -316,7 +315,7 @@ async function main() {
   });
   el.remove.addEventListener("click", removeFile);
   el.example.addEventListener("click", openExample);
-  for (const input of [...sexInputs, ...modeInputs, el.voi, el.invert]) input.addEventListener("change", requestRun);
+  for (const input of [...sexInputs, ...modeInputs, el.voi]) input.addEventListener("change", requestRun);
 
   // Respect the Save-Data preference: ask before a large download.
   let modelStored = false;
