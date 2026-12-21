@@ -5,6 +5,9 @@ Input: a PNG, JPEG or DICOM hand radiograph plus sex. Output: bone age in months
 
 Research demo. Not a medical device; not for clinical use.
 
+- Live page: <https://uw-rad-mitrp.github.io/BAE_ViT/>
+- Weights (PyTorch checkpoint and the same ONNX export as a single file pair): <https://huggingface.co/mitrp/bae-vit>
+
 ## Layout
 
 | Path | What it is |
@@ -72,6 +75,10 @@ does); the page lets the user pick another display transform or invert the grays
 npm ci && npm run vendor          # refresh site/vendor from the pinned npm packages
 python tools/export_onnx.py /path/to/BAE_ViT site/model /path/to/baevit-ckpt_epoch_299.pth
 ```
+
+The checkpoint is at <https://huggingface.co/mitrp/bae-vit>. The page loads its weights from `site/model/` on its own
+origin, not from Hugging Face, so that it never contacts another server. If the model is re-exported, upload the
+new ONNX files to the Hugging Face repository as well so the two stay identical (`manifest.json` lists the hashes).
 
 If files under `site/` are renamed, nothing else needs updating: the service worker caches what the page requests.
 
