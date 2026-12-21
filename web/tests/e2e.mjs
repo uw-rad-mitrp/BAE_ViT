@@ -139,6 +139,20 @@ try {
   check(await page.evaluate(() => document.querySelector('input[name="sex"]:checked') === null), 'sex is cleared when a new non-DICOM image is opened');
   check((await page.textContent('#result-detail')).includes('Select sex'), 'no estimate is shown until sex is selected');
 
+  // Multi-crop: ten fixed-seed crops, median; must match PyTorch at the same crop positions.
+  {
+    const f = files.at(-1); const name = await openFile(f);
+    await page.check('input[name="mode"][value="multi"]', { force: true });
+    const r = await estimate('male');
+    const want = ref[name].male_multi;
+    check(await page.evaluate(() => document.getElementById('result').dataset.mode) === 'multi' && want !== undefined && Math.abs(r.v - want) <= 0.05,
+      `multi-crop estimate matches PyTorch (${r.v.toFixed(2)} vs ${want?.toFixed(2)}): ${r.detail}`);
+    await axe('multi-crop result');
+    await page.screenshot({ path: `${shots}/multi-crop.png`, fullPage: true });
+    await page.check('input[name="mode"][value="center"]', { force: true });
+    await page.waitForFunction(() => document.getElementById('result').dataset.mode === 'center' && !document.getElementById('result').classList.contains('busy'), null, { timeout: 120000 });
+  }
+
   // Built-in example: loads, sets sex from its record, and matches PyTorch.
   await page.click('#example');
   await page.waitForFunction(() => document.getElementById('result').dataset.months && !document.getElementById('result').classList.contains('busy'), null, { timeout: 120000 });

@@ -21,36 +21,39 @@ example. Its source is in [`web/`](web/) (see [`web/README.md`](web/README.md)).
 
 ### In Python, from Hugging Face (fastest way to run it yourself)
 
-The weights are hosted at [`mitrp/bae-vit`](https://huggingface.co/mitrp/bae-vit). The ONNX export needs no GPU and
-none of this repository's training code:
+The weights are hosted at [`mitrp/bae-vit`](https://huggingface.co/mitrp/bae-vit). [`predict.py`](predict.py) runs the
+ONNX export with ONNX Runtime; it needs no GPU and none of this repository's training code, and downloads the model
+on first use:
 
 ```bash
 pip install onnxruntime huggingface_hub pillow numpy
+python predict.py hand.png --sex male                 # center crop: one pass
+python predict.py hand.png --sex male --multi-crop    # median of 10 random crops, about 10x slower
 ```
+
+Or from Python:
 
 ```python
-import numpy as np, onnxruntime as ort
-from huggingface_hub import snapshot_download
-from PIL import Image
+from predict import load_session, predict
 
-path = snapshot_download("mitrp/bae-vit", allow_patterns="onnx/*")
-session = ort.InferenceSession(f"{path}/onnx/baevit.onnx")
-
-img = Image.open("hand.png").convert("L")        # grayscale, bone bright
-w, h = img.size                                  # short side -> 585, then 512 center crop
-img = img.resize((585, int(585 * h / w)) if w <= h else (int(585 * w / h), 585), Image.BICUBIC)
-w, h = img.size
-left, top = round((w - 512) / 2), round((h - 512) / 2)
-x = np.asarray(img.crop((left, top, left + 512, top + 512)), np.float32)[None, None] / 255
-
-months = session.run(None, {"image": x, "male": np.array([1], np.int64)})[0][0]   # 1 = male, 0 = female
-print(f"{months:.1f} months")
+session = load_session()                                        # downloads mitrp/bae-vit once
+months = predict("hand.png", male=True, session=session)                         # center crop
+months = predict("hand.png", male=True, multi_crop_test=True, session=session)   # multi-crop
 ```
 
-To try it without your own image, use [`web/site/examples/rsna-1520.png`](web/site/examples/rsna-1520.png) (male):
-it should print `131.1 months` (radiologist reading: 135 months). The ONNX model applies the image normalization,
-sex encoding and label scaling itself, and reproduces the PyTorch model's output with the default center-crop
-evaluation transform.
+To try it without your own image, use [`web/site/examples/rsna-1520.png`](web/site/examples/rsna-1520.png) (male,
+radiologist reading 135 months): it prints `131.1 months` with center crop and `135.1 months` with multi-crop.
+
+Both are the test-time strategies from the paper (Table 1), and both are available as a switch in the web demo:
+
+| Strategy | What it does | MAE, RSNA test set | MAE, external set |
+|---|---|---|---|
+| Center crop | Resize to 585 on the short side, 512 x 512 center crop, one pass | 4.4 months | 6.7 months |
+| Multi-crop | Resize to 665, ten random 512 x 512 crops, median of the ten outputs | 4.1 months | 6.9 months |
+
+The ONNX model applies the image normalization, sex encoding and label scaling itself and reproduces the PyTorch
+model's output. Multi-crop positions come from a fixed-seed generator, so an image always gives the same answer and
+`predict.py` and the web demo agree.
 
 ## Reproduce the Paper (PyTorch)
 

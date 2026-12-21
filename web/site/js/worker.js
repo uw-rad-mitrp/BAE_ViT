@@ -1,7 +1,7 @@
 // Inference worker: model download + cache, a numerical self-test of the inference backend,
 // image decoding (PNG/JPEG/DICOM), preprocessing and BAE-ViT inference. Nothing leaves the device.
 
-import { prepareInput, rgbaToGray, INPUT_SIZE } from "./preprocess.js";
+import { prepareInput, prepareMultiCrop, lowerMedian, rgbaToGray, INPUT_SIZE } from "./preprocess.js";
 import { parseDicom, renderDicom, isDicom } from "./dicom.js";
 
 const MODEL_DIR = new URL("../model/", import.meta.url);
@@ -245,20 +245,34 @@ async function open({ id, file }) {
   }
 }
 
-async function run({ id, seq, male, voiIndex, invert }) {
+let latestRun = 0; // newest run request; older multi-crop runs stop between crops
+
+async function run({ id, seq, male, voiIndex, invert, mode }) {
   if (!opened || opened.id !== id) return;
   let gray = opened.kind === "dicom" ? renderDicom(opened.dicom, voiIndex) : opened.gray;
   if (invert) gray = gray.map((v) => 255 - v);
-  const prep = prepareInput(gray, opened.width, opened.height);
-  let months = null;
-  let ms = null;
-  if (male !== null && session) {
-    const t0 = performance.now();
-    months = await infer(prep.input, male);
-    ms = performance.now() - t0;
-  }
+  const multi = mode === "multi";
+  const prep = multi ? prepareMultiCrop(gray, opened.width, opened.height) : prepareInput(gray, opened.width, opened.height);
+  const inputs = multi ? prep.inputs : [prep.input];
+  const boxes = multi ? prep.boxes : [prep.cropBox];
   const { width, height, pixels } = prep.resized;
-  post({ type: "result", id, seq, months, ms, male, preview: { width, height, pixels }, cropBox: prep.cropBox }, [pixels.buffer]);
+  const canInfer = male !== null && session;
+  // Show what the model will see straight away; the estimate follows.
+  post({ type: "preview", id, seq, mode: multi ? "multi" : "center", preview: { width, height, pixels }, boxes, pending: Boolean(canInfer) }, [pixels.buffer]);
+  if (!canInfer) return;
+
+  const t0 = performance.now();
+  const outputs = [];
+  for (let i = 0; i < inputs.length; i++) {
+    if (seq !== latestRun) return; // superseded by a newer request
+    if (multi) post({ type: "progress", id, seq, done: i, total: inputs.length });
+    outputs.push(await infer(inputs[i], male));
+  }
+  const months = multi ? lowerMedian(outputs) : outputs[0];
+  post({
+    type: "result", id, seq, months, ms: performance.now() - t0, male, mode: multi ? "multi" : "center",
+    crops: outputs.length, min: Math.min(...outputs), max: Math.max(...outputs),
+  });
 }
 
 const fail = (data, e) => post({
@@ -274,6 +288,7 @@ self.onmessage = ({ data }) => {
     init(data).catch((e) => fail(data, e));
     return;
   }
+  if (data.type === "run") latestRun = data.seq;
   queue = queue.then(async () => {
     try {
       if (data.type === "close") opened = null;
