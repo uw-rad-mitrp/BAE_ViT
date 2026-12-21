@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const el = {
-  file: $("file"), dropzone: $("dropzone"), fileRow: $("file-row"), fileInfo: $("file-info"), remove: $("remove"),
+  file: $("file"), dropzone: $("dropzone"), example: $("example"), fileRow: $("file-row"), fileInfo: $("file-info"), remove: $("remove"),
   sexField: $("sex-field"), sexHint: $("sex-hint"), voiField: $("voi-field"), voi: $("voi"), invert: $("invert"),
   canvas: $("preview"), caption: $("preview-caption"),
   result: $("result"), value: $("result-value"), detail: $("result-detail"),
@@ -27,7 +27,7 @@ const scriptURL = (relative) => {
   return policy ? policy.createScriptURL(url) : url;
 };
 
-const state = { ready: false, fileId: 0, fileName: "", opened: false, seq: 0, shown: 0 };
+const state = { ready: false, fileId: 0, fileName: "", opened: false, seq: 0, shown: 0, example: null };
 let worker = null;
 
 const selectedSex = () => sexInputs.find((i) => i.checked)?.value ?? null;
@@ -79,8 +79,9 @@ function clearPreview() {
   el.caption.textContent = CAPTION;
 }
 
-function openFile(file) {
+function openFile(file, example = null) {
   if (!file || !worker) return;
+  state.example = example; // { sex, referenceMonths } for the built-in example, otherwise null
   state.fileId += 1;
   state.opened = false;
   state.fileName = file.name || "Pasted image";
@@ -91,7 +92,22 @@ function openFile(file) {
   worker.postMessage({ type: "open", id: state.fileId, file });
 }
 
+async function openExample() {
+  const { src, name, sex, referenceMonths } = el.example.dataset;
+  el.example.disabled = true;
+  try {
+    const response = await fetch(new URL(`../${src}`, import.meta.url));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    openFile(new File([await response.blob()], name, { type: "image/png" }), { sex, referenceMonths: Number(referenceMonths) });
+  } catch {
+    setResult("–", "The example image could not be loaded. Check your connection and try again.", "error");
+  } finally {
+    el.example.disabled = false;
+  }
+}
+
 function removeFile() {
+  state.example = null;
   state.fileId += 1;
   state.opened = false;
   worker?.postMessage({ type: "close" });
@@ -155,7 +171,10 @@ function onWorkerMessage({ data }) {
       el.fileInfo.textContent = `${state.fileName}: ${kind}, ${data.width} × ${data.height}${extra ? `, ${extra}` : ""}`;
       el.voi.replaceChildren(...data.voi.map((label) => new Option(label)));
       el.voiField.hidden = data.voi.length < 2;
-      if (data.info.patientSex) {
+      if (state.example) {
+        sexInputs.find((i) => i.value === state.example.sex).checked = true;
+        el.sexHint.textContent = "Set from the example's record. Change it to see how sex affects the estimate.";
+      } else if (data.info.patientSex) {
         sexInputs.find((i) => i.value === (data.info.patientSex === "M" ? "male" : "female")).checked = true;
         el.sexHint.textContent = `Set from the DICOM header (Patient's Sex: ${data.info.patientSex}). Change it if that is wrong.`;
       }
@@ -168,7 +187,8 @@ function onWorkerMessage({ data }) {
       drawPreview(data.preview, data.cropBox);
       if (data.seq !== state.seq || data.months === null) return; // superseded, or preview only
       const age = formatAge(data.months);
-      setResult(age.main, `${age.months}, ${data.male ? "male" : "female"}. Computed on this device in ${(data.ms / 1000).toFixed(2)} s.`);
+      const reference = state.example ? ` Radiologist reading for this example: ${state.example.referenceMonths} months.` : "";
+      setResult(age.main, `${age.months}, ${data.male ? "male" : "female"}. Computed on this device in ${(data.ms / 1000).toFixed(2)} s.${reference}`);
       el.result.dataset.months = String(data.months);
       break;
     }
@@ -254,6 +274,7 @@ async function main() {
     if (file) { e.preventDefault(); openFile(file); }
   });
   el.remove.addEventListener("click", removeFile);
+  el.example.addEventListener("click", openExample);
   for (const input of [...sexInputs, el.voi, el.invert]) input.addEventListener("change", requestRun);
 
   // Respect the Save-Data preference: ask before a large download.

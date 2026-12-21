@@ -77,7 +77,9 @@ If files under `site/` are renamed, nothing else needs updating: the service wor
 
 ## Verify
 
-The tests take sample files as arguments; none are stored in this repository.
+The tests take sample files as arguments. The only image stored in this repository is the page's built-in example
+(`site/examples/rsna-1520.png`, an RSNA Pediatric Bone Age Challenge training image, redistributed under the
+challenge's terms of use with the required link and citation shown on the page).
 
 ```
 python -I tests/test_preprocess.py IMAGES...                       # JS preprocessing vs torchvision/Pillow, bit-exact
