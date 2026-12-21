@@ -139,6 +139,11 @@ python -m torch.distributed.launch --nproc_per_node 1 --master_port 12413 main.p
 
 ## License
 
-Code and model weights are released under the [MIT License](LICENSE). The RSNA Pediatric Bone Age Challenge data
-used for training are governed by RSNA's own
+- **Code** (everything in this repository except the model weights): [MIT License](LICENSE).
+- **Model weights** (the PyTorch checkpoint and the ONNX export, here under `web/site/model/` and on
+  [Hugging Face](https://huggingface.co/mitrp/bae-vit)): [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/),
+  for non-commercial use with attribution. See [MODEL_LICENSE.md](MODEL_LICENSE.md).
+
+The weights were trained on the RSNA Pediatric Bone Age Challenge data, which RSNA releases for academic research,
+education and other non-commercial purposes under its own
 [terms of use](https://www.rsna.org/rsnai/ai-image-challenge/RSNA-Pediatric-Bone-Age-Challenge-2017).

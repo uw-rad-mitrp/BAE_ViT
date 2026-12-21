@@ -7,6 +7,7 @@ Research demo. Not a medical device; not for clinical use.
 
 - Live page: <https://uw-rad-mitrp.github.io/BAE_ViT/>
 - Weights (PyTorch checkpoint and the same ONNX export as a single file pair): <https://huggingface.co/mitrp/bae-vit>
+- Licenses: code MIT; model weights (`site/model/`) CC BY-NC 4.0, see [`MODEL_LICENSE.md`](../MODEL_LICENSE.md)
 
 ## Layout
 
