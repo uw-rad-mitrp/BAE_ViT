@@ -23,10 +23,12 @@ example. Its source is in [`web/`](web/) (see [`web/README.md`](web/README.md)).
 
 The weights are hosted at [`mitrp/bae-vit`](https://huggingface.co/mitrp/bae-vit). [`predict.py`](predict.py) runs the
 ONNX export with ONNX Runtime; it needs no GPU and none of this repository's training code, and downloads the model
-on first use:
+on first use. You do not need to clone this repository: the script is a single file, also hosted on Hugging Face.
 
 ```bash
 pip install onnxruntime huggingface_hub pillow numpy
+wget https://huggingface.co/mitrp/bae-vit/resolve/main/predict.py   # not needed if you cloned this repository
+
 python predict.py hand.png --sex male                 # center crop: one pass
 python predict.py hand.png --sex male --multi-crop    # median of 10 random crops, about 10x slower
 ```
