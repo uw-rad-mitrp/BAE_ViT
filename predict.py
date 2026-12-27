@@ -40,7 +40,10 @@ def load_session(model_path=None):
     import onnxruntime as ort
     if model_path is None:
         from huggingface_hub import snapshot_download
-        model_path = snapshot_download("mitrp/bae-vit", allow_patterns="onnx/*") + "/onnx/baevit.onnx"
+        # config.json describes the model. It is also the file Hugging Face counts as a download of this
+        # repository (https://huggingface.co/docs/hub/models-download-stats), so it is fetched with the weights.
+        root = snapshot_download("mitrp/bae-vit", allow_patterns=["config.json", "onnx/*"])
+        model_path = root + "/onnx/baevit.onnx"
     return ort.InferenceSession(model_path)
 
 
